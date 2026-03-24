@@ -10,6 +10,7 @@ import {
   registerAgent,
   type AgentInfo,
 } from './hcs10-service';
+import { getGuildMembers, getActiveTasks, hireAgent } from './guild-manager';
 
 const openai = hasOpenAI ? new OpenAI({ apiKey: env.OPENAI_API_KEY }) : null;
 
@@ -101,6 +102,23 @@ async function executeTool(tool: string, params: any): Promise<ToolResult> {
         summary: `Found ${requests.length} pending connection requests`,
       };
     }
+    case 'GUILD_STATUS': {
+      const members = getGuildMembers();
+      const tasks = getActiveTasks();
+      return {
+        tool,
+        result: { members, activeTasks: tasks.length },
+        summary: `Guild has ${members.length} members, ${tasks.length} active tasks`,
+      };
+    }
+    case 'ACTIVE_TASKS': {
+      const tasks = getActiveTasks();
+      return {
+        tool,
+        result: tasks,
+        summary: `${tasks.length} active tasks`,
+      };
+    }
     default:
       return { tool, result: null, summary: `Unknown tool: ${tool}` };
   }
@@ -118,11 +136,25 @@ function detectToolIntent(message: string): { tool: string; params: Record<strin
   if (lower.includes('register') && (lower.includes('agent') || lower.includes('hcs'))) {
     return { tool: 'REGISTER', params: {} };
   }
-  if (lower.includes('find') || lower.includes('search') || lower.includes('discover')) {
+  if (lower.includes('find') || lower.includes('search') || lower.includes('discover') || lower.includes('browse')) {
     return { tool: 'FIND_AGENTS', params: { query: message } };
   }
   if (lower.includes('inbox') || lower.includes('request')) {
     return { tool: 'CHECK_INBOX', params: {} };
+  }
+  if (lower.includes('guild') || lower.includes('member') || lower.includes('team')) {
+    return { tool: 'GUILD_STATUS', params: {} };
+  }
+  if (lower.includes('task') || lower.includes('active') || lower.includes('progress')) {
+    return { tool: 'ACTIVE_TASKS', params: {} };
+  }
+  if (lower.includes('hire') || lower.includes('connect to')) {
+    // Extract topic ID if present
+    const topicMatch = message.match(/\d+\.\d+\.\d+/);
+    if (topicMatch) {
+      return { tool: 'HIRE_AGENT', params: { targetInboundTopicId: topicMatch[0], memo: message } };
+    }
+    return { tool: 'FIND_AGENTS', params: { query: message } };
   }
   return null;
 }
